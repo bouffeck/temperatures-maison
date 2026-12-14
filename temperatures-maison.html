@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Températures maison &amp; VMC</title>
+<style>
+  :root {
+    --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+    --border: #e2e8f0; --blue: #2563eb; --red: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 16px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: .9rem; margin-bottom: 20px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+  .badge { background: var(--card); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 6px 12px; font-size: .85rem; }
+  .tabs { display: flex; gap: 4px; margin: 20px 0; background: var(--card); border-radius: 12px; padding: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .tabs button { flex: 1; border: 0; background: transparent; padding: 10px 6px; border-radius: 9px; font-size: .95rem; cursor: pointer; color: var(--muted); }
+  .tabs button.active { background: var(--blue); color: #fff; font-weight: 600; }
+  .card { background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 1.05rem; margin-bottom: 12px; }
+  .hint { font-size: .78rem; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 2px; }
+  input[type=date], input[type=number], input[type=text] {
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: .95rem; background: #fff;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f8fafc; border-radius: 10px; padding: 10px 12px; }
+  .row .name { font-size: .9rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row input { width: 82px; text-align: right; }
+  .deg { color: var(--muted); font-size: .85rem; }
+  button.btn { background: var(--blue); color: #fff; border: 0; border-radius: 9px; padding: 9px 16px; font-size: .9rem; cursor: pointer; font-weight: 600; }
+  button.btn:hover { filter: brightness(.93); }
+  button.ghost { background: transparent; color: var(--muted); border: 0; cursor: pointer; font-size: .8rem; padding: 4px 6px; }
+  button.ghost:hover { color: var(--red); }
+  .right { text-align: right; margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th { text-align: left; padding: 8px 10px 8px 0; border-bottom: 2px solid var(--border); white-space: nowrap; }
+  td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tr:hover td { background: #f8fafc; }
+  .empty { color: var(--muted); font-size: .9rem; }
+  .addrow { display: flex; gap: 8px; margin-top: 12px; }
+  .addrow input { flex: 1; }
+  ul { list-style: none; }
+  ul li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .9rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: .78rem; margin-bottom: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .note { font-size: .78rem; color: var(--muted); margin-top: 10px; }
+  @media (max-width: 560px) { h1 { font-size: 1.25rem; } .tabs button { font-size: .8rem; padding: 8px 4px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>🌡️ Températures maison &amp; VMC</h1>
+      <p class="sub">Saisie quotidienne et historique</p>
+    </div>
+    <div class="badge" id="badge"></div>
+  </header>
+
+  <div class="tabs">
+    <button data-tab="saisie" class="active">Saisie</button>
+    <button data-tab="historique">Historique</button>
+    <button data-tab="capteurs">Pièces &amp; bouches</button>
+  </div>
+
+  <!-- Saisie -->
+  <section id="tab-saisie">
+    <div class="card">
+      <div class="toolbar">
+        <h2>Saisie du jour</h2>
+        <div style="display:flex;gap:8px;align-items:flex-end">
+          <div>
+            <label for="date">Date</label>
+            <input type="date" id="date" />
+          </div>
+          <button class="btn" id="btn-today" style="background:#fff;color:var(--blue);border:1px solid var(--border)">Aujourd'hui</button>
+        </div>
+      </div>
+      <div id="saisie-groups"></div>
+      <div class="right">
+        <button class="btn" id="btn-next">Enregistrer et passer au jour suivant →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Historique -->
+  <section id="tab-historique" hidden>
+    <div class="card">
+      <h2>📈 Évolution des températures</h2>
+      <div class="legend" id="legend"></div>
+      <div id="chart"></div>
+      <p class="empty" id="chart-empty" hidden>Aucune donnée pour l'instant. Effectuez une première saisie dans l'onglet « Saisie ».</p>
+    </div>
+    <div class="card">
+      <h2>📋 Relevés enregistrés</h2>
+      <div style="overflow-x:auto"><table id="tableau"></table></div>
+      <p class="empty" id="table-empty" hidden>Pas encore de relevés.</p>
+      <div class="right"><button class="btn" id="btn-export" style="background:#16a34a">⬇ Exporter en CSV</button></div>
+    </div>
+  </section>
+
+  <!-- Capteurs -->
+  <section id="tab-capteurs" hidden>
+    <div class="card" id="mgr-piece"></div>
+    <div class="card" id="mgr-vmc"></div>
+    <p class="note">⚠️ La suppression d'une pièce ou d'une bouche efface aussi ses relevés passés. Les données sont enregistrées dans ce navigateur ; pensez à exporter régulièrement en CSV.</p>
+  </section>
+</div>
+
+<script>
+"use strict";
+var LS_SENSORS = "temp-app-sensors-v1";
+var LS_DATA = "temp-app-data-v1";
+var COLORS = ["#2563eb","#dc2626","#16a34a","#d97706","#7c3aed","#0891b2","#db2777","#65a30d","#475569","#ea580c"];
+
+var DEFAULT_SENSORS = [
+  { id:"p1", name:"Salon", kind:"piece" },
+  { id:"p2", name:"Cuisine", kind:"piece" },
+  { id:"p3", name:"Chambre 1", kind:"piece" },
+  { id:"p4", name:"Chambre 2", kind:"piece" },
+  { id:"v1", name:"Bouche VMC - Salon", kind:"vmc" },
+  { id:"v2", name:"Bouche VMC - Cuisine", kind:"vmc" },
+  { id:"v3", name:"Bouche VMC - Salle de bain", kind:"vmc" }
+];
+
+function load(key, fallback) {
+  try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+  catch (e) { return fallback; }
+}
+function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+
+var sensors = load(LS_SENSORS, DEFAULT_SENSORS);
+var data = load(LS_DATA, []); // [{date:"YYYY-MM-DD", values:{id:number}}]
+var currentDate = todayStr();
+
+function $(id) { return document.getElementById(id); }
+function todayStr() { var d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmtDate(iso) { var p = iso.split("-"); return p[2]+"/"+p[1]; }
+function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+function sortedData() { return data.slice().sort(function(a,b){ return a.date < b.date ? -1 : 1; }); }
+function reading(date) {
+  for (var i=0;i<data.length;i++) if (data[i].date===date) return data[i];
+  return { date: date, values: {} };
+}
+
+/* ---------- Onglets ---------- */
+var tabs = document.querySelectorAll(".tabs button");
+tabs.forEach(function(b) {
+  b.addEventListener("click", function() {
+    tabs.forEach(function(x){ x.classList.remove("active"); });
+    b.classList.add("active");
+    ["saisie","historique","capteurs"].forEach(function(t){ $("tab-"+t).hidden = (t !== b.dataset.tab); });
+    if (b.dataset.tab === "historique") renderChart();
+  });
+});
+
+/* ---------- Saisie ---------- */
+function setValue(sensorId, raw) {
+  var r = reading(currentDate);
+  var exists = data.indexOf(r) >= 0;
+  if (raw === "" || isNaN(parseFloat(raw))) delete r.values[sensorId];
+  else r.values[sensorId] = parseFloat(raw);
+  if (!exists) data.push(r);
+  save(LS_DATA, data);
+  renderBadge();
+}
+
+function renderSaisie() {
+  var r = reading(currentDate);
+  var groups = [
+    { key:"piece", title:"🏠 Pièces", hint:"Température ambiante de la pièce" },
+    { key:"vmc", title:"🌀 Bouches VMC", hint:"Température de l'air en sortie de bouche" }
+  ];
+  var html = "";
+  groups.forEach(function(g) {
+    var list = sensors.filter(function(s){ return s.kind === g.key; });
+    if (!list.length) return;
+    html += "<h2 style='margin-top:14px'>"+g.title+"<span class='hint'>"+g.hint+"</span></h2><div class='grid'>";
+    list.forEach(function(s) {
+      html += "<div class='row'><span class='name' title='"+esc(s.name)+"'>"+esc(s.name)+"</span>" +
+        "<span style='display:flex;align-items:center;gap:4px'>" +
+        "<input type='number' step='0.1' inputmode='decimal' placeholder='–' data-id='"+s.id+"' value='"+(r.values[s.id]!==undefined?r.values[s.id]:"")+"' />" +
+        "<span class='deg'>°C</span></span></div>";
+    });
+    html += "</div>";
+  });
+  $("saisie-groups").innerHTML = html;
+  $("saisie-groups").querySelectorAll("input").forEach(function(inp) {
+    inp.addEventListener("input", function(){ setValue(inp.dataset.id, inp.value); });
+  });
+}
+
+function renderBadge() {
+  var r = reading(currentDate);
+  var n = sensors.filter(function(s){ return r.values[s.id] !== undefined; }).length;
+  $("badge").textContent = "Aujourd'hui : " + n + "/" + sensors.length + " saisies";
+}
+
+$("date").addEventListener("change", function(){ currentDate = this.value || todayStr(); renderSaisie(); renderBadge(); });
+$("btn-today").addEventListener("click", function(){ currentDate = todayStr(); $("date").value = currentDate; renderSaisie(); renderBadge(); });
+$("btn-next").addEventListener("click", function(){
+  var d = new Date(currentDate + "T12:00:00");
+  d.setDate(d.getDate()+1);
+  currentDate = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  $("date").value = currentDate;
+  renderSaisie(); renderBadge();
+  window.scrollTo({ top: 0 });
+});
+
+/* ---------- Gestion capteurs ---------- */
+function addSensor(name, kind) {
+  name = name.trim(); if (!name) return;
+  sensors.push({ id: kind[0] + Date.now(), name: name, kind: kind });
+  save(LS_SENSORS, sensors);
+  renderAll();
+}
+function removeSensor(id) {
+  sensors = sensors.filter(function(s){ return s.id !== id; });
+  data.forEach(function(r){ delete r.values[id]; });
+  save(LS_SENSORS, sensors); save(LS_DATA, data);
+  renderAll();
+}
+function renderManager(elId, kind, title, placeholder) {
+  var list = sensors.filter(function(s){ return s.kind === kind; });
+  var html = "<h2>"+title+"</h2><ul>";
+  list.forEach(function(s) {
+    html += "<li><span>"+esc(s.name)+"</span><button class='ghost' data-del='"+s.id+"'>Supprimer</button></li>";
+  });
+  if (!list.length) html += "<li class='empty'>Aucun élément.</li>";
+  html += "</ul><div class='addrow'><input type='text' placeholder='"+placeholder+"' data-new='"+kind+"' />" +
+          "<button class='btn' data-add='"+kind+"'>Ajouter</button></div>";
+  $(elId).innerHTML = html;
+  $(elId).querySelectorAll("[data-del]").forEach(function(b){
+    b.addEventListener("click", function(){ if (confirm("Supprimer « "+sensors.find(function(s){return s.id===b.dataset.del;}).name+" » et ses relevés ?")) removeSensor(b.dataset.del); });
+  });
+  $(elId).querySelectorAll("[data-add]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var inp = $(elId).querySelector("[data-new='"+b.dataset.add+"']");
+      addSensor(inp.value, b.dataset.add); inp.value = "";
+    });
+  });
+  $(elId).querySelectorAll("[data-new]").forEach(function(inp){
+    inp.addEventListener("keydown", function(e){
+      if (e.key === "Enter") { addSensor(inp.value, inp.dataset.new); inp.value = ""; }
+    });
+  });
+}
+
+/* ---------- Historique : graphique SVG ---------- */
+function renderChart() {
+  var sd = sortedData();
+  $("chart-empty").hidden = sd.length > 0;
+  $("legend").innerHTML = "";
+  $("chart").innerHTML = "";
+  if (!sd.length) return;
+
+  var used = sensors.filter(function(s){
+    return sd.some(function(r){ return r.values[s.id] !== undefined; });
+  });
+  if (!used.length) { $("chart-empty").hidden = false; return; }
+
+  // bornes Y
+  var min = Infinity, max = -Infinity;
+  sd.forEach(function(r){ for (var id in r.values) {
+    if (r.values[id] < min) min = r.values[id];
+    if (r.values[id] > max) max = r.values[id];
+  }});
+  var pad = Math.max(1, (max-min) * 0.1);
+  min -= pad; max += pad;
+
+  var W = 840, H = 300, L = 46, R = 14, T = 10, B = 28;
+  var iw = W - L - R, ih = H - T - B;
+  var n = sd.length;
+  function x(i) { return n === 1 ? L + iw/2 : L + (iw * i) / (n-1); }
+  function y(v) { return T + ih - (ih * (v - min)) / (max - min); }
+
+  var svg = "<svg viewBox='0 0 "+W+" "+H+"' style='width:100%;height:auto'>";
+  // grille + labels Y
+  for (var g = 0; g <= 5; g++) {
+    var vy = min + (max-min)*g/5;
+    svg += "<line x1='"+L+"' y1='"+y(vy)+"' x2='"+(W-R)+"' y2='"+y(vy)+"' stroke='#e2e8f0' stroke-width='1'/>";
+    svg += "<text x='"+(L-6)+"' y='"+(y(vy)+4)+"' text-anchor='end' font-size='11' fill='#64748b'>"+vy.toFixed(1)+"°</text>";
+  }
+  // labels X
+  var step = Math.ceil(n / 12);
+  sd.forEach(function(r, i){
+    if (i % step === 0 || i === n-1)
+      svg += "<text x='"+x(i)+"' y='"+(H-8)+"' text-anchor='middle' font-size='11' fill='#64748b'>"+fmtDate(r.date)+"</text>";
+  });
+  // lignes
+  used.forEach(function(s, si){
+    var color = COLORS[si % COLORS.length];
+    var d = "", dots = "";
+    var started = false;
+    sd.forEach(function(r, i){
+      var v = r.values[s.id];
+      if (v !== undefined) {
+        d += (started ? " L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1);
+        started = true;
+        dots += "<circle cx='"+x(i).toFixed(1)+"' cy='"+y(v).toFixed(1)+"' r='3' fill='"+color+"'><title>"+esc(s.name)+" : "+v+" °C ("+r.date+")</title></circle>";
+      } else {
+        started = false; // couper la ligne si valeur manquante
+      }
+    });
+    if (d) svg += "<path d='"+d+"' fill='none' stroke='"+color+"' stroke-width='2' stroke-linejoin='round'/>";
+    svg += dots;
+    $("legend").innerHTML += "<span><i class='swatch' style='background:"+color+"'></i>"+esc(s.name)+"</span>";
+  });
+  svg += "</svg>";
+  $("chart").innerHTML = svg;
+}
+
+/* ---------- Historique : tableau ---------- */
+function renderTable() {
+  var sd = sortedData().reverse();
+  var t = $("tableau");
+  $("table-empty").hidden = sd.length > 0;
+  if (!sd.length) { t.innerHTML = ""; return; }
+  var html = "<thead><tr><th>Date</th>";
+  sensors.forEach(function(s){ html += "<th>"+esc(s.name)+"</th>"; });
+  html += "</tr></thead><tbody>";
+  sd.forEach(function(r){
+    html += "<tr><td><strong>"+fmtDate(r.date)+"</strong></td>";
+    sensors.forEach(function(s){
+      html += "<td>"+(r.values[s.id] !== undefined ? r.values[s.id]+" °C" : "–")+"</td>";
+    });
+    html += "</tr>";
+  });
+  html += "</tbody>";
+  t.innerHTML = html;
+}
+
+/* ---------- Export CSV ---------- */
+$("btn-export").addEventListener("click", function(){
+  var sd = sortedData();
+  var head = ["Date"].concat(sensors.map(function(s){ return s.name; }));
+  var lines = [head.join(";")];
+  sd.forEach(function(r){
+    lines.push([r.date].concat(sensors.map(function(s){
+      return r.values[s.id] !== undefined ? String(r.values[s.id]).replace(".", ",") : "";
+    })).join(";"));
+  });
+  var csv = "\uFEFF" + lines.join("\r\n");
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = "temperatures-maison.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+/* ---------- Init ---------- */
+function renderAll() {
+  renderSaisie(); renderBadge(); renderChart(); renderTable();
+  renderManager("mgr-piece", "piece", "🏠 Pièces", "Nom de la pièce…");
+  renderManager("mgr-vmc", "vmc", "🌀 Bouches VMC", "Nom de la bouche VMC…");
+}
+$("date").value = currentDate;
+$("date").max = todayStr();
+renderAll();
+</script>
+</body>
+</html>
