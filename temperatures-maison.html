@@ -2,7 +2,10 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#2563eb" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
 <title>Températures maison &amp; VMC</title>
 <style>
   :root {
@@ -50,7 +53,37 @@
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
   .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
   .note { font-size: .78rem; color: var(--muted); margin-top: 10px; }
-  @media (max-width: 560px) { h1 { font-size: 1.25rem; } .tabs button { font-size: .8rem; padding: 8px 4px; } }
+  /* ---------- Optimisations smartphone ---------- */
+  input[type=date], input[type=number], input[type=text] { min-height: 44px; }
+  button.btn { min-height: 44px; }
+  button.ghost { min-height: 44px; min-width: 44px; }
+  input[type=number] { -moz-appearance: textfield; }
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+  @media (max-width: 560px) {
+    body { padding: 10px; padding-bottom: 84px; }
+    h1 { font-size: 1.2rem; }
+    .sub { margin-bottom: 12px; }
+    header { align-items: flex-start; }
+    .tabs { position: sticky; top: 0; z-index: 20; margin: 12px 0; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+    .tabs button { font-size: .82rem; padding: 11px 4px; }
+    .card { padding: 14px; border-radius: 12px; }
+    .grid { grid-template-columns: 1fr; gap: 8px; }
+    .row { padding: 10px; }
+    .row input { width: 92px; font-size: 16px; }
+    input[type=date], input[type=text] { font-size: 16px; width: 100%; }
+    #date { min-width: 150px; }
+    .toolbar { align-items: stretch; flex-direction: column; }
+    .toolbar > div { width: 100%; }
+    .toolbar .btn { width: 100%; }
+    .right { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(241,245,249,.95); backdrop-filter: blur(4px); z-index: 30; }
+    .right .btn { width: 100%; }
+    table { font-size: .8rem; }
+    th, td { padding: 7px 8px 7px 0; }
+    .legend { font-size: .72rem; gap: 8px 12px; }
+    .addrow input { min-height: 44px; }
+    button.btn { font-size: .95rem; }
+  }
 </style>
 </head>
 <body>
@@ -98,6 +131,11 @@
       <p class="empty" id="chart-empty" hidden>Aucune donnée pour l'instant. Effectuez une première saisie dans l'onglet « Saisie ».</p>
     </div>
     <div class="card">
+      <h2>📊 Statistiques par capteur</h2>
+      <div style="overflow-x:auto"><table id="stats"></table></div>
+      <p class="empty" id="stats-empty" hidden>Pas encore de relevés.</p>
+    </div>
+    <div class="card">
       <h2>📋 Relevés enregistrés</h2>
       <div style="overflow-x:auto"><table id="tableau"></table></div>
       <p class="empty" id="table-empty" hidden>Pas encore de relevés.</p>
@@ -113,6 +151,7 @@
   <section id="tab-capteurs" hidden>
     <div class="card" id="mgr-piece"></div>
     <div class="card" id="mgr-vmc"></div>
+    <div class="card" id="mgr-ext"></div>
     <div class="right" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
       <button class="btn" id="btn-import-capteurs" style="background:#7c3aed">⬆ Importer pièces &amp; bouches</button>
       <button class="btn" id="btn-export-capteurs" style="background:#0891b2">⬇ Exporter pièces &amp; bouches</button>
@@ -130,27 +169,9 @@ var COLORS = ["#2563eb","#dc2626","#16a34a","#d97706","#7c3aed","#0891b2","#db27
 
 var DEFAULT_SENSORS = [
   { id:"p1", name:"Salon", kind:"piece" },
-  { id:"p2", name:"Cuisine", kind:"piece" },
-  { id:"p3", name:"Salle de bain", kind:"piece" },
-  { id:"p4", name:"Salle d'eau", kind:"piece" },
-  { id:"p5", name:"Couloirs", kind:"piece" },
-  { id:"p6", name:"Entrée", kind:"piece" },
-  { id:"p7", name:"Buanderie", kind:"piece" },
-  { id:"p8", name:"Chambre Antoine", kind:"piece" },
-  { id:"p9", name:"Chambre Jean-Marc", kind:"piece" },
-  { id:"p10", name:"Bureau", kind:"piece" },
   { id:"v1", name:"Bouche VMC - Salon", kind:"vmc" },
-  { id:"v2", name:"Bouche VMC - Cuisine", kind:"vmc" },
-  { id:"v3", name:"Bouche VMC - Salle de bain", kind:"vmc" },
-  { id:"v4", name:"Bouche VMC - Salle d'eau", kind:"vmc" },
-  { id:"v5", name:"Bouche VMC - Couloirs", kind:"vmc" },
-  { id:"v6", name:"Bouche VMC - Entrée", kind:"vmc" },
-  { id:"v7", name:"Bouche VMC - Buanderie", kind:"vmc" },
-  { id:"v8", name:"Bouche VMC - Chambre Antoine", kind:"vmc" },
-  { id:"v9", name:"Bouche VMC - Chambre Jean-Marc", kind:"vmc" },
-  { id:"v10", name:"Bouche VMC - Bureau", kind:"vmc" }
+  { id:"e1", name:"Température extérieure", kind:"ext" }
 ];
-
 function load(key, fallback) {
   try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
   catch (e) { return fallback; }
@@ -198,7 +219,8 @@ function renderSaisie() {
   var r = reading(currentDate);
   var groups = [
     { key:"piece", title:"🏠 Pièces", hint:"Température ambiante de la pièce" },
-    { key:"vmc", title:"🌀 Bouches VMC", hint:"Température de l'air en sortie de bouche" }
+    { key:"vmc", title:"🌀 Bouches VMC", hint:"Température de l'air en sortie de bouche" },
+    { key:"ext", title:"🌡️ Extérieur", hint:"Température extérieure" }
   ];
   var html = "";
   groups.forEach(function(g) {
@@ -359,6 +381,37 @@ function renderTable() {
   t.innerHTML = html;
 }
 
+/* ---------- Historique : statistiques ---------- */
+function renderStats() {
+  var sd = sortedData();
+  var t = $("stats");
+  $("stats-empty").hidden = sd.length > 0;
+  if (!sd.length) { t.innerHTML = ""; return; }
+  var html = "<thead><tr><th>Capteur</th><th>Relevés</th><th>Moyenne</th><th>Min</th><th>Max</th><th>Dernier</th></tr></thead><tbody>";
+  sensors.forEach(function(s){
+    var vals = sd.map(function(r){ return r.values[s.id]; })
+                 .filter(function(v){ return v !== undefined; })
+                 .map(Number);
+    if (!vals.length) {
+      html += "<tr><td>"+esc(s.name)+"</td><td colspan='5' style='color:#64748b'>aucun relevé</td></tr>";
+      return;
+    }
+    var sum = vals.reduce(function(a,b){ return a+b; }, 0);
+    var moy = sum / vals.length;
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    var dernier = sd[0].values[s.id];
+    var fmt = function(v){ return (Math.round(v*10)/10).toString().replace(".", ",") + " °C"; };
+    html += "<tr><td><strong>"+esc(s.name)+"</strong></td>"
+          + "<td>"+vals.length+"</td>"
+          + "<td><strong>"+fmt(moy)+"</strong></td>"
+          + "<td>"+fmt(min)+"</td>"
+          + "<td>"+fmt(max)+"</td>"
+          + "<td>"+(dernier !== undefined ? fmt(dernier) : "–")+"</td></tr>";
+  });
+  html += "</tbody>";
+  t.innerHTML = html;
+}
+
 /* ---------- Export CSV ---------- */
 $("btn-export").addEventListener("click", function(){
   var sd = sortedData();
@@ -401,7 +454,8 @@ $("file-json").addEventListener("change", function(){
       var added = 0;
       cfg.forEach(function(it, i){
         var nom = (it && (it.nom || it.name) || "").trim();
-        var type = it && (it.type === "vmc" || it.kind === "vmc") ? "vmc" : "piece";
+        var type = it && (it.type === "vmc" || it.kind === "vmc") ? "vmc"
+                 : it && (it.type === "ext" || it.kind === "ext") ? "ext" : "piece";
         if (!nom || existing[nom.toLowerCase()]) return;
         sensors.push({ id: "c" + Date.now() + "_" + i, name: nom, kind: type });
         existing[nom.toLowerCase()] = true;
@@ -474,7 +528,7 @@ function importCsv(text) {
     var nm = head[c];
     if (!nm || nameToId[nm.toLowerCase()]) continue;
     var id = "i" + Date.now() + "_" + c;
-    sensors.push({ id: id, name: nm, kind: /^vmc/i.test(nm) ? "vmc" : "piece" });
+    sensors.push({ id: id, name: nm, kind: /^vmc/i.test(nm) ? "vmc" : /ext/i.test(nm) ? "ext" : "piece" });
     nameToId[nm.toLowerCase()] = id;
     added++;
   }
@@ -505,9 +559,10 @@ function importCsv(text) {
 
 /* ---------- Init ---------- */
 function renderAll() {
-  renderSaisie(); renderBadge(); renderChart(); renderTable();
+  renderSaisie(); renderBadge(); renderChart(); renderTable(); renderStats();
   renderManager("mgr-piece", "piece", "🏠 Pièces", "Nom de la pièce…");
   renderManager("mgr-vmc", "vmc", "🌀 Bouches VMC", "Nom de la bouche VMC…");
+  renderManager("mgr-ext", "ext", "🌡️ Extérieur", "Nom du capteur extérieur…");
 }
 $("date").value = currentDate;
 $("date").max = todayStr();
