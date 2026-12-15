@@ -1,5 +1,0 @@
-[
-  { "type": "piece", "nom": "Salon" },
-  { "type": "vmc", "nom": "Bouche VMC - Salon" },
-  { "type": "ext", "nom": "Température extérieure" }
-]
