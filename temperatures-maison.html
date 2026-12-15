@@ -93,7 +93,10 @@
       <h1>🌡️ Températures maison &amp; VMC</h1>
       <p class="sub">Saisie quotidienne et historique</p>
     </div>
-    <div class="badge" id="badge"></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="badge" id="badge"></div>
+      <button class="btn" id="btn-info" style="background:#fff;color:var(--blue);border:1px solid var(--border);padding:6px 12px;min-height:0">ℹ️ Information</button>
+    </div>
   </header>
 
   <div class="tabs">
@@ -213,6 +216,36 @@ function setValue(sensorId, raw) {
   if (!exists) data.push(r);
   save(LS_DATA, data);
   renderBadge();
+  updateRendement();
+}
+
+/* ---------- Rendement VMC (T° VMC / T° salon × 100) ---------- */
+function rendementOf(r) {
+  var vmc = sensors.find(function(s){ return s.kind === "vmc"; });
+  var piece = sensors.find(function(s){ return s.kind === "piece"; });
+  if (!vmc || !piece) return null;
+  var a = r.values[vmc.id], b = r.values[piece.id];
+  if (a === undefined || b === undefined || a === "" || b === "") return null;
+  if (Number(b) === 0) return null;
+  return (Number(a) / Number(b)) * 100;
+}
+function fmtRend(v) { return (Math.round(v * 10) / 10).toString().replace(".", ","); }
+function updateRendement() {
+  var el = $("rendement-val");
+  if (!el) return;
+  var r = reading(currentDate);
+  var vmcS = sensors.find(function(s){ return s.kind === "vmc"; });
+  var pieceS = sensors.find(function(s){ return s.kind === "piece"; });
+  var v = rendementOf(r);
+  el.textContent = v === null ? "–" : fmtRend(v) + " %";
+  var fl = $("rendement-formule");
+  if (fl && vmcS && pieceS) {
+    var a = r.values[vmcS.id], b = r.values[pieceS.id];
+    fl.innerHTML = "Calcul : <strong>" + esc(vmcS.name) + " / " + esc(pieceS.name) + " × 100</strong> → " +
+      ((a === undefined || a === "" || b === undefined || b === "")
+        ? "saisissez les deux températures (T° salon non nulle)"
+        : fmtRend(Number(a)) + " / " + fmtRend(Number(b)) + " × 100 = <strong>" + fmtRend((Number(a) / Number(b)) * 100) + "</strong>");
+  }
 }
 
 function renderSaisie() {
@@ -235,6 +268,18 @@ function renderSaisie() {
     });
     html += "</div>";
   });
+  var vmcS = sensors.find(function(s){ return s.kind === "vmc"; });
+  var pieceS = sensors.find(function(s){ return s.kind === "piece"; });
+  if (vmcS && pieceS) {
+    var rv = rendementOf(r);
+    var a = r.values[vmcS.id], b = r.values[pieceS.id];
+    var formule = (a === undefined || a === "" || b === undefined || b === "" || Number(b) === 0) ? "–"
+      : fmtRend(Number(a)) + " / " + fmtRend(Number(b)) + " × 100 = <strong>" + fmtRend((Number(a) / Number(b)) * 100) + "</strong>";
+    html += "<h2 style='margin-top:14px'>⚙️ Rendement VMC<span class='hint'>Formule : T° bouche VMC / T° salon × 100</span></h2>" +
+            "<div class='row' style='background:#eff6ff;flex-wrap:wrap'><span class='name'>Rendement VMC</span>" +
+            "<strong id='rendement-val' style='font-size:1.15rem;color:var(--blue)'>" + (rv === null ? "–" : fmtRend(rv) + " %") + "</strong></div>" +
+            "<p class='note' id='rendement-formule'>Calcul : <strong>" + esc(vmcS.name) + " / " + esc(pieceS.name) + " × 100</strong> → " + formule + "</p>";
+  }
   $("saisie-groups").innerHTML = html;
   $("saisie-groups").querySelectorAll("input").forEach(function(inp) {
     inp.addEventListener("input", function(){ setValue(inp.dataset.id, inp.value); });
@@ -408,6 +453,18 @@ function renderStats() {
           + "<td>"+fmt(max)+"</td>"
           + "<td>"+(dernier !== undefined ? fmt(dernier) : "–")+"</td></tr>";
   });
+  var rends = sd.map(rendementOf).filter(function(v){ return v !== null; });
+  if (rends.length) {
+    var rmoy = rends.reduce(function(a,b){ return a+b; }, 0) / rends.length;
+    var rmin = Math.min.apply(null, rends), rmax = Math.max.apply(null, rends);
+    var rdernier = rendementOf(sd[0]);
+    html += "<tr><td><strong>⚙️ Rendement VMC</strong></td>"
+          + "<td>"+rends.length+"</td>"
+          + "<td><strong>"+fmtRend(rmoy)+" %</strong></td>"
+          + "<td>"+fmtRend(rmin)+" %</td>"
+          + "<td>"+fmtRend(rmax)+" %</td>"
+          + "<td>"+(rdernier !== null ? fmtRend(rdernier)+" %" : "–")+"</td></tr>";
+  }
   html += "</tbody>";
   t.innerHTML = html;
 }
@@ -415,12 +472,13 @@ function renderStats() {
 /* ---------- Export CSV ---------- */
 $("btn-export").addEventListener("click", function(){
   var sd = sortedData();
-  var head = ["Date"].concat(sensors.map(function(s){ return s.name; }));
+  var head = ["Date"].concat(sensors.map(function(s){ return s.name; })).concat(["Rendement de la pièce"]);
   var lines = [head.join(";")];
   sd.forEach(function(r){
+    var rv = rendementOf(r);
     lines.push([r.date].concat(sensors.map(function(s){
       return r.values[s.id] !== undefined ? String(r.values[s.id]).replace(".", ",") : "";
-    })).join(";"));
+    })).concat([rv !== null ? String(Math.round(rv * 10) / 10).replace(".", ",") : ""]).join(";"));
   });
   var csv = "\uFEFF" + lines.join("\r\n");
   var a = document.createElement("a");
@@ -527,6 +585,7 @@ function importCsv(text) {
   for (var c = 1; c < head.length; c++) {
     var nm = head[c];
     if (!nm || nameToId[nm.toLowerCase()]) continue;
+    if (/rendement/i.test(nm)) { nameToId[nm.toLowerCase()] = null; continue; } // colonne calculée, ignorée à l'import
     var id = "i" + Date.now() + "_" + c;
     sensors.push({ id: id, name: nm, kind: /^vmc/i.test(nm) ? "vmc" : /ext/i.test(nm) ? "ext" : "piece" });
     nameToId[nm.toLowerCase()] = id;
@@ -566,6 +625,21 @@ function renderAll() {
 }
 $("date").value = currentDate;
 $("date").max = todayStr();
+
+/* ---------- Information / version ---------- */
+var VERSION = "1.8.0";
+$("btn-info").addEventListener("click", function() {
+  var voile = document.createElement("div");
+  voile.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px";
+  voile.innerHTML = "<div class='card' style='max-width:420px;margin:0'>" +
+    "<h2>ℹ️ Information</h2>" +
+    "<p style='margin:10px 0 4px'><strong>Températures maison &amp; VMC</strong> — version " + VERSION + "</p>" +
+    "<p style='margin:8px 0 0;font-size:.92rem;color:var(--muted)'>Ce site permet de saisir les T° d'une pièce, celle de sa bouche VMC et calcul le rendement de l'échangeur thermique.</p>" +
+    "<div class='right' style='margin-top:14px'><button class='btn' data-close>Fermer</button></div></div>";
+  voile.addEventListener("click", function(e){ if (e.target === voile || e.target.hasAttribute("data-close")) voile.remove(); });
+  document.body.appendChild(voile);
+});
+
 renderAll();
 </script>
 </body>
