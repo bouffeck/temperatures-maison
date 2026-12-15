@@ -101,7 +101,11 @@
       <h2>📋 Relevés enregistrés</h2>
       <div style="overflow-x:auto"><table id="tableau"></table></div>
       <p class="empty" id="table-empty" hidden>Pas encore de relevés.</p>
-      <div class="right"><button class="btn" id="btn-export" style="background:#16a34a">⬇ Exporter en CSV</button></div>
+      <div class="right" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn" id="btn-import" style="background:#d97706">⬆ Importer CSV</button>
+        <button class="btn" id="btn-export" style="background:#16a34a">⬇ Exporter en CSV</button>
+      </div>
+      <input type="file" id="file-csv" accept=".csv,text/csv" style="display:none" />
     </div>
   </section>
 
@@ -109,6 +113,11 @@
   <section id="tab-capteurs" hidden>
     <div class="card" id="mgr-piece"></div>
     <div class="card" id="mgr-vmc"></div>
+    <div class="right" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <button class="btn" id="btn-import-capteurs" style="background:#7c3aed">⬆ Importer pièces &amp; bouches</button>
+      <button class="btn" id="btn-export-capteurs" style="background:#0891b2">⬇ Exporter pièces &amp; bouches</button>
+    </div>
+    <input type="file" id="file-json" accept=".json,application/json" style="display:none" />
     <p class="note">⚠️ La suppression d'une pièce ou d'une bouche efface aussi ses relevés passés. Les données sont enregistrées dans ce navigateur ; pensez à exporter régulièrement en CSV.</p>
   </section>
 </div>
@@ -122,11 +131,24 @@ var COLORS = ["#2563eb","#dc2626","#16a34a","#d97706","#7c3aed","#0891b2","#db27
 var DEFAULT_SENSORS = [
   { id:"p1", name:"Salon", kind:"piece" },
   { id:"p2", name:"Cuisine", kind:"piece" },
-  { id:"p3", name:"Chambre 1", kind:"piece" },
-  { id:"p4", name:"Chambre 2", kind:"piece" },
+  { id:"p3", name:"Salle de bain", kind:"piece" },
+  { id:"p4", name:"Salle d'eau", kind:"piece" },
+  { id:"p5", name:"Couloirs", kind:"piece" },
+  { id:"p6", name:"Entrée", kind:"piece" },
+  { id:"p7", name:"Buanderie", kind:"piece" },
+  { id:"p8", name:"Chambre Antoine", kind:"piece" },
+  { id:"p9", name:"Chambre Jean-Marc", kind:"piece" },
+  { id:"p10", name:"Bureau", kind:"piece" },
   { id:"v1", name:"Bouche VMC - Salon", kind:"vmc" },
   { id:"v2", name:"Bouche VMC - Cuisine", kind:"vmc" },
-  { id:"v3", name:"Bouche VMC - Salle de bain", kind:"vmc" }
+  { id:"v3", name:"Bouche VMC - Salle de bain", kind:"vmc" },
+  { id:"v4", name:"Bouche VMC - Salle d'eau", kind:"vmc" },
+  { id:"v5", name:"Bouche VMC - Couloirs", kind:"vmc" },
+  { id:"v6", name:"Bouche VMC - Entrée", kind:"vmc" },
+  { id:"v7", name:"Bouche VMC - Buanderie", kind:"vmc" },
+  { id:"v8", name:"Bouche VMC - Chambre Antoine", kind:"vmc" },
+  { id:"v9", name:"Bouche VMC - Chambre Jean-Marc", kind:"vmc" },
+  { id:"v10", name:"Bouche VMC - Bureau", kind:"vmc" }
 ];
 
 function load(key, fallback) {
@@ -353,6 +375,133 @@ $("btn-export").addEventListener("click", function(){
   a.download = "temperatures-maison.csv";
   document.body.appendChild(a); a.click(); a.remove();
 });
+
+/* ---------- Export configuration (pièces & bouches) ---------- */
+$("btn-export-capteurs").addEventListener("click", function(){
+  var cfg = sensors.map(function(s){ return { type: s.kind, nom: s.name }; });
+  var json = JSON.stringify(cfg, null, 2);
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  a.download = "pieces-bouches-vmc.json";
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+/* ---------- Import configuration (pièces & bouches) ---------- */
+$("btn-import-capteurs").addEventListener("click", function(){ $("file-json").click(); });
+$("file-json").addEventListener("change", function(){
+  var f = this.files && this.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try {
+      var cfg = JSON.parse(reader.result);
+      if (!Array.isArray(cfg)) throw new Error("format inattendu");
+      var existing = {};
+      sensors.forEach(function(s){ existing[s.name.toLowerCase()] = true; });
+      var added = 0;
+      cfg.forEach(function(it, i){
+        var nom = (it && (it.nom || it.name) || "").trim();
+        var type = it && (it.type === "vmc" || it.kind === "vmc") ? "vmc" : "piece";
+        if (!nom || existing[nom.toLowerCase()]) return;
+        sensors.push({ id: "c" + Date.now() + "_" + i, name: nom, kind: type });
+        existing[nom.toLowerCase()] = true;
+        added++;
+      });
+      save(LS_SENSORS, sensors);
+      renderAll();
+      alert(added > 0
+        ? "Import réussi : " + added + " élément(s) ajouté(s) (les doublons ont été ignorés)."
+        : "Aucun nouvel élément à importer (tous déjà présents).");
+    } catch (e) {
+      alert("Import impossible : fichier JSON invalide.\n(" + (e.message || e) + ")");
+    }
+  };
+  reader.readAsText(f, "utf-8");
+  this.value = "";
+});
+
+/* ---------- Import CSV ---------- */
+$("btn-import").addEventListener("click", function(){ $("file-csv").click(); });
+$("file-csv").addEventListener("change", function(){
+  var f = this.files && this.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function(){ try { importCsv(reader.result); } catch (e) { alert("Import impossible : fichier CSV non reconnu.\n(" + e.message + ")"); } };
+  reader.readAsText(f, "utf-8");
+  this.value = "";
+});
+
+function parseCsvLine(line, sep) {
+  var out = [], cur = "", inQ = false;
+  for (var i = 0; i < line.length; i++) {
+    var c = line[i];
+    if (inQ) {
+      if (c === '"') { if (line[i+1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += c;
+    } else {
+      if (c === '"') inQ = true;
+      else if (c === sep) { out.push(cur); cur = ""; }
+      else cur += c;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+function normalizeDate(raw) {
+  raw = (raw || "").trim();
+  var m;
+  if ((m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return raw;            // YYYY-MM-DD
+  if ((m = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/))) return m[3]+"-"+m[2]+"-"+m[1]; // JJ/MM/AAAA
+  return null;
+}
+
+function importCsv(text) {
+  text = text.replace(/^\uFEFF/, "");
+  var lines = text.split(/\r\n|\n|\r/).filter(function(l){ return l.trim() !== ""; });
+  if (lines.length < 2) throw new Error("aucune ligne de données");
+  var sep = [";", ",", "\t"].map(function(s){
+    return { s: s, n: lines[0].split(s).length };
+  }).sort(function(a,b){ return b.n - a.n; })[0].s;
+  var head = parseCsvLine(lines[0], sep).map(function(h){ return h.trim(); });
+  if (!/^date/i.test(head[0])) throw new Error("première colonne « Date » introuvable");
+
+  // correspondance nom -> capteur (création des capteurs manquants)
+  var nameToId = {};
+  sensors.forEach(function(s){ nameToId[s.name.toLowerCase()] = s.id; });
+  var added = 0, rows = 0;
+  for (var c = 1; c < head.length; c++) {
+    var nm = head[c];
+    if (!nm || nameToId[nm.toLowerCase()]) continue;
+    var id = "i" + Date.now() + "_" + c;
+    sensors.push({ id: id, name: nm, kind: /^vmc/i.test(nm) ? "vmc" : "piece" });
+    nameToId[nm.toLowerCase()] = id;
+    added++;
+  }
+
+  lines.slice(1).forEach(function(line) {
+    var cells = parseCsvLine(line, sep);
+    var date = normalizeDate(cells[0]);
+    if (!date) return;
+    rows++;
+    var r = reading(date);
+    if (data.indexOf(r) < 0) data.push(r);
+    for (var c = 1; c < head.length; c++) {
+      var sid = nameToId[head[c] && head[c].trim().toLowerCase()];
+      if (!sid) continue;
+      var raw = (cells[c] || "").trim();
+      if (raw === "") delete r.values[sid];
+      else {
+        var v = parseFloat(raw.replace(",", "."));
+        if (!isNaN(v)) r.values[sid] = v;
+      }
+    }
+  });
+  if (!rows) throw new Error("aucune date valide trouvée");
+  save(LS_SENSORS, sensors); save(LS_DATA, data);
+  renderAll();
+  alert("Import réussi : " + rows + " relevé(s) intégré(s)" + (added ? ", " + added + " nouvelle(s) pièce(s)/bouche(s) créée(s)" : "") + ".");
+}
 
 /* ---------- Init ---------- */
 function renderAll() {

@@ -1,0 +1,22 @@
+[
+  { "type": "piece", "nom": "Salon" },
+  { "type": "piece", "nom": "Cuisine" },
+  { "type": "piece", "nom": "Salle de bain" },
+  { "type": "piece", "nom": "Salle d'eau" },
+  { "type": "piece", "nom": "Couloirs" },
+  { "type": "piece", "nom": "Entrée" },
+  { "type": "piece", "nom": "Buanderie" },
+  { "type": "piece", "nom": "Chambre Antoine" },
+  { "type": "piece", "nom": "Chambre Jean-Marc" },
+  { "type": "piece", "nom": "Bureau" },
+  { "type": "vmc", "nom": "Bouche VMC - Salon" },
+  { "type": "vmc", "nom": "Bouche VMC - Cuisine" },
+  { "type": "vmc", "nom": "Bouche VMC - Salle de bain" },
+  { "type": "vmc", "nom": "Bouche VMC - Salle d'eau" },
+  { "type": "vmc", "nom": "Bouche VMC - Couloirs" },
+  { "type": "vmc", "nom": "Bouche VMC - Entrée" },
+  { "type": "vmc", "nom": "Bouche VMC - Buanderie" },
+  { "type": "vmc", "nom": "Bouche VMC - Chambre Antoine" },
+  { "type": "vmc", "nom": "Bouche VMC - Chambre Jean-Marc" },
+  { "type": "vmc", "nom": "Bouche VMC - Bureau" }
+]
